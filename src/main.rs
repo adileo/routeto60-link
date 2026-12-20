@@ -150,6 +150,7 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().focused == Some(true)) {
             self.hidden = false;
         }
+        update::HIDDEN.store(self.hidden, std::sync::atomic::Ordering::Relaxed);
         // every 6 hours a newer app; newer versions install by themselves and restart as soon as they are ready, unless the
         // window is in use (then when it is closed or left)
         if self.last_check.elapsed() > Duration::from_secs(6 * 3600) {
@@ -430,6 +431,7 @@ fn main() -> eframe::Result {
             if tray.is_none() && minimized {
                 cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             }
+            update::HIDDEN.store(minimized, std::sync::atomic::Ordering::Relaxed);
             Ok(Box::new(App { l, up, server_err, autostart_err: None, last_check: Instant::now(), minimize: minimized && tray.is_none(), logo: None, tray, hidden: minimized }))
         }),
     )

@@ -200,10 +200,15 @@ impl Updater {
                     r = install_executable(url, &dl, &total, &ctx);
                 }
             }
+            let ok = r.is_ok();
             *st.lock().unwrap() = match r {
                 Ok(()) => State::Ready(rel.version.clone()),
                 Err(e) => State::Failed(e),
             };
+            // a window in the tray draws no frames: the new version starts from here
+            if ok && HIDDEN.load(Ordering::Relaxed) {
+                restart(true);
+            }
             ctx.request_repaint();
         });
     }
@@ -388,6 +393,9 @@ fn swap_contents(bundle: &Path, new_contents: &Path) -> Result<(), String> {
 }
 
 /// Relaunches the (updated) executable and exits; `hidden` keeps it in the tray.
+/// The window is in the tray (set by the window at each frame)
+pub static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn restart(hidden: bool) {
     let args: &[&str] = if hidden { &["--minimized"] } else { &[] };
     if let Some(appimage) = appimage_path() {
