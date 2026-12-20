@@ -1,6 +1,6 @@
 [package]
 name = "routeto60-link"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Connects the RouteTo60 addon in World of Warcraft with routeto60.com"
 license = "GPL-3.0-only"

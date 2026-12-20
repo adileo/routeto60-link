@@ -150,7 +150,8 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().focused == Some(true)) {
             self.hidden = false;
         }
-        // every 6 hours a newer app; newer versions install by themselves, and restart while the window is closed
+        // every 6 hours a newer app; newer versions install by themselves and restart as soon as they are ready, unless the
+        // window is in use (then when it is closed or left)
         if self.last_check.elapsed() > Duration::from_secs(6 * 3600) {
             self.last_check = Instant::now();
             self.up.check(ctx.clone());
@@ -158,6 +159,7 @@ impl eframe::App for App {
         match self.up.state() {
             update::State::Available(rel) if rel.installable() => self.up.install(rel, ctx.clone()),
             update::State::Ready(_) if self.hidden => update::restart(true),
+            update::State::Ready(_) if ctx.input(|i| i.viewport().focused != Some(true)) => update::restart(false),
             _ => {}
         }
         ctx.request_repaint_after(Duration::from_secs(5));
@@ -332,6 +334,12 @@ impl eframe::App for App {
 fn already_running(quiet: bool) -> bool {
     use std::io::{Read, Write};
     let body = if quiet { "quiet" } else { "show" };
+    // a copy that is restarting for an update quits in a moment: give it that moment, then ask
+    let open = |p: u16| std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], p)), std::time::Duration::from_millis(300)).is_ok();
+    if !server::PORTS.iter().any(|&p| open(p)) {
+        return false;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1500));
     for p in server::PORTS {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], p));
         let Ok(mut s) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)) else { continue };
