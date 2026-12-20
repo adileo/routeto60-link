@@ -1,0 +1,51 @@
+<!--
+  Per-user MSI: no admin rights, and the app's own updater can replace the exe.
+  wix build packaging/windows/routeto60-link.wxs -arch x64 -d Version=0.1.0 -d ExePath=target\release\routeto60-link.exe -o RouteTo60-Link-Windows.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="RouteTo60 Link" Manufacturer="routeto60.com" Version="$(Version)" UpgradeCode="9c4f2a71-3e85-4d1b-a6c2-58e0b7d3f914" Scope="perUser" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of RouteTo60 Link is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="assets\icon\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://routeto60.com/link" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/adileo/routeto60-link/issues" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="RouteTo60 Link">
+          <Component Id="MainExecutable" Guid="5b8e1d24-7a63-4c9f-b0d1-2e6a9f4c7d38">
+            <File Id="AppExe" Name="routeto60-link.exe" Source="$(ExePath)" />
+            <RegistryValue Root="HKCU" Key="Software\RouteTo60 Link" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+            <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+          </Component>
+          <!-- the app starts itself with Windows (it writes this value): uninstalling takes it away -->
+          <Component Id="AutostartCleanup" Guid="e2a7c9b3-14d6-4f85-9a0e-7b3c5d1f8e62">
+            <RemoveRegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="RouteTo60 Link" />
+            <RegistryValue Root="HKCU" Key="Software\RouteTo60 Link" Name="AutostartCleanup" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="0d6f3b85-c2e1-4a97-8f54-9a1b7e2c6d40">
+        <Shortcut Id="AppShortcut" Name="RouteTo60 Link" Description="Connects the RouteTo60 addon with routeto60.com" Target="[INSTALLFOLDER]routeto60-link.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\RouteTo60 Link" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="RouteTo60 Link">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="AutostartCleanup" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- start the app at the end of the install: it finds the game and installs the addon -->
+    <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]routeto60-link.exe&quot;" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

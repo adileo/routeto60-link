@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RouteTo60 Link
+Comment=Connects the RouteTo60 addon in World of Warcraft with routeto60.com
+Exec=routeto60-link
+Icon=routeto60-link
+Categories=Game;Utility;
+Terminal=false

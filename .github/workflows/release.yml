@@ -1,0 +1,119 @@
+name: release
+
+# A tag v<version> builds the app for macOS (signed and notarized), Windows (MSI) and Linux (AppImage) and publishes them
+# as the latest release: routeto60.com links to /releases/latest/download/<file>, and the app updates itself from it.
+# The addon is published apart, as releases tagged addon-v<version> that are never marked latest.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: cargo test --release
+      - name: Build (both architectures)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          lipo -create -output routeto60-link-universal \
+            target/aarch64-apple-darwin/release/routeto60-link \
+            target/x86_64-apple-darwin/release/routeto60-link
+      - name: Bundle, sign and notarize
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          # a tagged release is never published unsigned
+          REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && github.repository == 'adileo/routeto60-link' }}
+        run: scripts/release-macos.sh routeto60-link-universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: RouteTo60-Link-macOS.dmg
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            RouteTo60-Link-macOS.dmg
+            RouteTo60-Link-macOS-app.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release
+      - run: cargo build --release
+      - run: copy target\release\routeto60-link.exe routeto60-link-x86_64-pc-windows-msvc.exe
+      - name: Build MSI installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          wix build packaging/windows/routeto60-link.wxs -arch x64 -d Version=$version -d ExePath=target\release\routeto60-link.exe -o RouteTo60-Link-Windows.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: RouteTo60-Link-Windows.msi
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            RouteTo60-Link-Windows.msi
+            routeto60-link-x86_64-pc-windows-msvc.exe
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libdbus-1-dev pkg-config
+      - run: cargo test --release
+      - run: cargo build --release
+      - run: cp target/release/routeto60-link routeto60-link-x86_64-unknown-linux-gnu
+      - name: Build AppImage
+        run: |
+          sudo apt-get install -y zsync libxkbcommon-x11-0 libxcb-xkb1
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+          mkdir -p AppDir/usr/bin AppDir/usr/lib AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp target/release/routeto60-link AppDir/usr/bin/
+          # winit loads xkbcommon with dlopen: bundle it for systems without it
+          for lib in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do cp -L "/usr/lib/x86_64-linux-gnu/$lib" AppDir/usr/lib/; done
+          ln -s libxkbcommon.so.0 AppDir/usr/lib/libxkbcommon.so
+          ln -s libxkbcommon-x11.so.0 AppDir/usr/lib/libxkbcommon-x11.so
+          install -m755 packaging/linux/AppRun AppDir/AppRun
+          cp packaging/linux/routeto60-link.desktop AppDir/
+          cp packaging/linux/routeto60-link.desktop AppDir/usr/share/applications/
+          cp assets/icon/icon-256.png AppDir/routeto60-link.png
+          cp assets/icon/icon-256.png AppDir/usr/share/icons/hicolor/256x256/apps/routeto60-link.png
+          cp assets/icon/icon-256.png AppDir/.DirIcon
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool \
+            -u "gh-releases-zsync|adileo|routeto60-link|latest|RouteTo60-Link-x86_64.AppImage.zsync" \
+            AppDir RouteTo60-Link-x86_64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./RouteTo60-Link-x86_64.AppImage --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: RouteTo60-Link-x86_64.AppImage
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            RouteTo60-Link-x86_64.AppImage
+            RouteTo60-Link-x86_64.AppImage.zsync
+            routeto60-link-x86_64-unknown-linux-gnu

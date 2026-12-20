@@ -1,0 +1,5 @@
+#!/bin/sh
+# AppImage entry point: run the bundled binary, with the libraries minimal systems may lack.
+HERE="$(dirname "$(readlink -f "$0")")"
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$HERE/usr/lib"
+exec "$HERE/usr/bin/routeto60-link" "$@"

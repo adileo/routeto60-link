@@ -1,0 +1,22 @@
+1 ICON "@ICON@"
+1 VERSIONINFO
+FILEVERSION @MAJOR@,@MINOR@,@PATCH@,0
+PRODUCTVERSION @MAJOR@,@MINOR@,@PATCH@,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "routeto60.com"
+      VALUE "FileDescription", "RouteTo60 Link"
+      VALUE "FileVersion", "@VERSION@"
+      VALUE "ProductName", "RouteTo60 Link"
+      VALUE "ProductVersion", "@VERSION@"
+      VALUE "OriginalFilename", "routeto60-link.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
