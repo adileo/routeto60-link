@@ -77,6 +77,18 @@ fn handle(l: &L, mut rq: Request, port: u16) {
     }
     let resp = match (rq.method(), path) {
         (Method::Options, _) => cors(Response::from_string("").with_status_code(204)),
+        // a second copy of the app, started again: this one shows its window (unless started with the computer), the other
+        // one quits. Only from this computer: a web page always sends an Origin
+        (Method::Post, "/v1/show") if origin.is_none() => {
+            let mut body = String::new();
+            let _ = rq.as_reader().take(64).read_to_string(&mut body);
+            if body != "quiet" {
+                if let Some(c) = l.ctx.get() {
+                    crate::tray::show(c);
+                }
+            }
+            json(serde_json::json!({ "app": "routeto60-link" }), 200)
+        }
         (Method::Get, "/v1/status") => {
             let s = l.s.lock().unwrap();
             json(serde_json::json!({"app": "routeto60-link", "version": env!("CARGO_PKG_VERSION"), "stamp": s.stamp, "game": s.game.is_some(), "addon": s.addon_installed}), 200)

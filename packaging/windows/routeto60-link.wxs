@@ -20,11 +20,6 @@
             <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
             <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
           </Component>
-          <!-- the app starts itself with Windows (it writes this value): uninstalling takes it away -->
-          <Component Id="AutostartCleanup" Guid="e2a7c9b3-14d6-4f85-9a0e-7b3c5d1f8e62">
-            <RemoveRegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="RouteTo60 Link" />
-            <RegistryValue Root="HKCU" Key="Software\RouteTo60 Link" Name="AutostartCleanup" Type="integer" Value="1" KeyPath="yes" />
-          </Component>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -38,13 +33,17 @@
 
     <Feature Id="Main" Title="RouteTo60 Link">
       <ComponentRef Id="MainExecutable" />
-      <ComponentRef Id="AutostartCleanup" />
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
 
     <!-- start the app at the end of the install: it finds the game and installs the addon -->
     <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]routeto60-link.exe&quot;" Return="asyncNoWait" />
+    <!-- uninstalling: the app is closed, and its start with Windows (a value the app writes itself) goes too -->
+    <CustomAction Id="CloseApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]taskkill.exe&quot; /F /IM routeto60-link.exe" Execute="immediate" Return="ignore" />
+    <CustomAction Id="RemoveAutostart" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;RouteTo60 Link&quot; /f" Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="CloseApp" Before="InstallValidate" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveAutostart" After="CloseApp" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
     </InstallExecuteSequence>
   </Package>

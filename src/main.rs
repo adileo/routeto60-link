@@ -328,6 +328,28 @@ impl eframe::App for App {
     }
 }
 
+/// Asks a running copy of the app (on one of its ports) to show its window: true if there is one
+fn already_running(quiet: bool) -> bool {
+    use std::io::{Read, Write};
+    let body = if quiet { "quiet" } else { "show" };
+    for p in server::PORTS {
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], p));
+        let Ok(mut s) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)) else { continue };
+        let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+        let _ = s.set_write_timeout(Some(std::time::Duration::from_secs(2)));
+        let rq = format!("POST /v1/show HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        if s.write_all(rq.as_bytes()).is_err() {
+            continue;
+        }
+        let mut out = String::new();
+        let _ = s.take(4096).read_to_string(&mut out);
+        if out.contains("routeto60-link") {
+            return true;
+        }
+    }
+    false
+}
+
 fn main() -> eframe::Result {
     if std::env::args().any(|a| a == "--version") {
         println!("routeto60-link {}", env!("CARGO_PKG_VERSION"));
@@ -339,6 +361,10 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     let minimized = std::env::args().any(|a| a == "--minimized");
+    // one copy only: started again, it brings the running one to the front and quits
+    if already_running(minimized) {
+        return Ok(());
+    }
     let cfg = config::Config::load();
     let l = link::Link::new(cfg);
     // the files written so far go back in place (the addon may have been reinstalled)
